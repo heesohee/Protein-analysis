@@ -1,5 +1,5 @@
 # 2026 순천향대 워크숍 강의 사이트 (이 폴더만 따로 미리 보기: quarto preview)
-# 같은 페이지를 Bio-Edu 사이트(heesohee/bio-edu)도 courses.yml로 가져다 씁니다.
+# 같은 페이지를 Bioinfo Courses 사이트(heesohee/bioinfo-courses)도 courses.yml로 가져다 씁니다.
 project:
   type: website
   output-dir: _site

@@ -8,7 +8,7 @@
 |---|---|---|
 | 2026 인코워크숍 순천향대학교 (2026-06-25) | AI 기반 단백질 구조 예측과 신약 후보물질 탐색: DeepChem × AlphaFold로 배우는 단백질-리간드 상호작용 모델링 | [교육/2026_sch-workshop](교육/2026_sch-workshop) |
 
-강의 페이지는 [Bio-Edu](https://heesohee.github.io/bio-edu/) 사이트에서 볼 수 있습니다.
+강의 페이지는 [Bioinfo Courses](https://heesohee.github.io/bioinfo-courses/) 사이트에서 볼 수 있습니다.
 
 ### 2026_sch-workshop 구성
 
