@@ -8,3 +8,13 @@ img.lecture-slide {
 .table td {
   vertical-align: top;
 }
+
+/* 좁은 화면에서 긴 영어 단어 때문에 표가 넘치지 않도록, 칸을 넘칠 때만 단어 안에서 줄을 바꿈.
+   노트북 실행 결과 표는 가로 스크롤 그대로. (Bioinfo Courses 사이트의 styles/site.css에도 같은 규칙이 있음) */
+main table :is(td, th),
+main table :is(td, th) code {
+  overflow-wrap: anywhere;
+}
+main .cell-output-display table :is(td, th) {
+  overflow-wrap: normal;
+}

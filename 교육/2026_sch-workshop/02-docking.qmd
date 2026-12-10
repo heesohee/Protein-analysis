@@ -124,11 +124,15 @@ Vina는 결합 자유에너지를 최소화하는 Pose를 찾기 위해 **확률
 
 ![](images/slides/slide-22.jpg){.lecture-slide fig-alt="분자 구조 인코딩 세 가지: Rule-based, Language-based, Graph-based"}
 
-| 방식 | 아이디어 | 예시 모델 | 특징 |
-|---|---|---|---|
-| Rule-based (Fingerprint) | 화학 규칙으로 부분구조를 찾아 고정 길이 이진 벡터로 표현 | Morgan Fingerprint (ECFP) | 빠르고 해석이 쉽지만 표현력이 제한적 |
-| Language-based (SMILES + Transformer) | SMILES 문자열을 문장처럼 보고 언어 모델로 임베딩 | ChemBERTa, MolT5 | 중간 수준의 표현력, 대규모 사전학습의 장점 |
-| Graph-based (GNN) | 원자=노드, 결합=엣지인 그래프를 직접 학습 | GCN, GAT, GraphSAGE, GIN | 표현력이 가장 높지만 계산 비용이 큼 |
+1. **Rule-based (Fingerprint)**: 화학 규칙으로 부분구조를 찾아 고정 길이 이진 벡터로 표현합니다.
+   - 예시: Morgan Fingerprint (ECFP)
+   - 특징: 빠르고 해석이 쉽지만 표현력이 제한적
+2. **Language-based (SMILES + Transformer)**: SMILES 문자열을 문장처럼 보고 언어 모델로 임베딩합니다.
+   - 예시: ChemBERTa, MolT5
+   - 특징: 중간 수준의 표현력, 대규모 사전학습의 장점
+3. **Graph-based (GNN)**: 원자=노드, 결합=엣지인 그래프를 직접 학습합니다.
+   - 예시: GCN, GAT, GraphSAGE, GIN
+   - 특징: 표현력이 가장 높지만 계산 비용이 큼
 
 > **Representation choice often matters more than model choice.**
 > 어떤 모델을 쓰느냐보다 분자를 어떻게 표현하느냐가 성능을 더 크게 좌우하는 경우가 많습니다.
