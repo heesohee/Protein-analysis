@@ -1,0 +1,241 @@
+---
+title: "02. 단백질-리간드 도킹"
+description: "PDBbind 데이터셋, 구조 정제, 포켓 탐색, Pose 생성과 점수화, 분자 구조 인코딩, Complex Fingerprint로 결합 친화도 예측"
+lightbox: true
+---
+
+이번 장은 도킹의 세 단계(포켓 탐색 → Pose 생성 → 점수화)를 DeepChem 코드와 함께 따라가고, 도킹 결과를 **머신러닝으로 결합 친화도를 예측**하는 데까지 이어 갑니다.
+
+::: {.callout-tip appearance="simple" icon=false}
+## 실습 1. 단백질-리간드 상호작용 모델링
+이 장의 내용은 실습 1 노트북에서 직접 실행합니다. PDB 구조 보정·시각화 → 포켓 탐색 → Vina 도킹 → PDBbind로 Random Forest 학습 순서입니다.
+
+[<i class="bi bi-rocket-takeoff"></i> Colab에서 실습하기](https://colab.research.google.com/github/heesohee/Protein-analysis/blob/main/%EA%B5%90%EC%9C%A1/2026_sch-workshop/notebooks/01_protein_ligand_modeling.ipynb){.btn .btn-primary .btn-sm role="button"}
+:::
+
+## 포켓 탐색 (1/3) – PDBbind 데이터셋
+
+![](images/slides/slide-17.jpg){.lecture-slide fig-alt="PDBbind 데이터셋 구성: Protein, Ligand, Complex, Affinity Label, Core Set과 Refined Set"}
+
+**PDBbind**는 단백질-리간드 복합체 구조에 **실험으로 잰 결합 친화도 값**을 붙인 데이터셋입니다. 쉽게 말해 "PDB 구조 + 결합 친화도"입니다.
+
+| 구성 요소 | 내용 |
+|---|---|
+| Protein | PDB ID로 제공되는 단백질 3D 구조 |
+| Ligand | 결합한 리간드의 2D/3D 구조 |
+| Complex | 단백질과 리간드가 결합한 복합체 3D 구조 |
+| Affinity Label | 논문과 실험 데이터에서 모은 결합 친화도 값 |
+
+- 2007년부터 꾸준히 구축·갱신되고 있습니다.
+- 서로 다른 친화도 측정값(K~D~, K~I~, IC~50~)을 **pK 단위**(−log~10~ 변환)로 통일해 제공합니다.
+- 도킹, 점수 함수, 결합 친화도 예측 모델을 평가할 때 널리 쓰입니다.
+
+| 데이터셋 | 용도 | 특징 |
+|---|---|---|
+| Refined Set | 모델 학습용 | 품질 기준을 통과한 수천 개 이상의 복합체 |
+| Core Set | 모델 성능 평가용 | 대표 복합체만 골라 만든 고품질 벤치마크 |
+
+## 포켓 탐색 (2/3) – 구조 정제의 필요성
+
+![](images/slides/slide-18.jpg){.lecture-slide fig-alt="PDB 구조의 문제점과 PDBFixer, prepare_inputs로 정제하는 흐름"}
+
+PDB 파일은 실험의 한계 때문에 정보가 빠져 있거나 비표준 상태일 수 있어, **도킹 전에 정제가 꼭 필요합니다.**
+
+| 문제 | 설명 |
+|---|---|
+| Missing Residue | 실험에서 일부 아미노산 잔기가 관측되지 않은 경우 |
+| Missing Atom | 결정 구조에서 일부 원자(특히 수소)가 빠진 경우 |
+| Protonation | pH 조건에 맞는 양성자화 상태가 필요한 경우 |
+
+Raw PDB → **PDBFixer**로 정제 → DeepChem **`prepare_inputs`** 로 입력 준비 → 신뢰도 높은 도킹 결과
+
+- **PDBFixer**는 빠진 잔기와 원자를 채우고, 적절한 양성자화 상태를 만들고, 비표준 잔기를 처리합니다. PDB 파일 헤더의 `SEQRES`(원래 서열)와 내장된 표준 구조 템플릿을 기준으로 보완합니다.
+- **`prepare_inputs`** 는 정제된 단백질과 리간드를 도킹 도구가 읽을 수 있는 형식으로 바꿉니다.
+
+::: {.callout-important appearance="simple"}
+정제하지 않은 구조는 도킹 결과의 신뢰도를 크게 떨어뜨립니다.
+:::
+
+## 포켓 탐색 (3/3) – 포켓 탐색 실습
+
+![](images/slides/slide-19.jpg){.lecture-slide fig-alt="ConvexHullPocketFinder와 Search Space 설정 요소"}
+
+포켓 탐색의 목적은 "정답 활성 부위"를 찾는 것이 아니라, **리간드가 탐색할 공간(Search Space)을 정하는 것**입니다.
+
+- **ConvexHullPocketFinder**: 단백질 원자 좌표만으로 표면의 오목한 영역을 찾는 DeepChem 기본 포켓 탐색기입니다. 미리 알려진 리간드 정보가 없어도 되고, 크기가 다양한 포켓을 찾을 수 있습니다.
+- **Search Space**: 도킹할 때 리간드의 위치와 Pose를 탐색할 3D 공간입니다. 포켓의 중심과 크기로 정합니다.
+
+| 설정 요소 | 의미 |
+|---|---|
+| Center | 포켓 중심 좌표 (x, y, z) |
+| Size | 탐색 공간 크기 (X, Y, Z) |
+| Resolution | 격자(grid) 간격 |
+
+```python
+from deepchem.dock import ConvexHullPocketFinder
+
+finder = ConvexHullPocketFinder()
+pockets = finder.find_pockets(protein_file)
+```
+
+::: {.callout-tip collapse="true"}
+## 질문. 포켓 탐색은 왜 필요할까? (눌러서 답 보기)
+단백질 전체를 탐색하면 계산량이 크게 늘어 비효율적입니다. 포켓을 기준으로 탐색 공간을 좁히면 **계산량은 줄고 정확도는 올라갑니다.**
+:::
+
+## Pose 생성과 점수화 (1/2) – Pose 생성
+
+![](images/slides/slide-20.jpg){.lecture-slide fig-alt="AutoDock Vina의 Pose 생성 과정과 Exhaustiveness 파라미터"}
+
+탐색 공간 안에서 리간드가 결합할 수 있는 여러 가지 Pose를 만듭니다. 도구는 **AutoDock Vina**입니다.
+
+Vina는 결합 자유에너지를 최소화하는 Pose를 찾기 위해 **확률적 전역 최적화(Stochastic Global Optimization)** 를 씁니다.
+
+1. 리간드를 탐색 공간 안의 무작위 위치·방향에 놓습니다.
+2. Monte Carlo + Local Search로 에너지를 최소화합니다.
+3. 결합 에너지(점수)를 계산해 상위 Pose를 고릅니다.
+4. 상위 N개 Pose를 돌려줍니다.
+
+::: {.callout-note appearance="simple"}
+## Exhaustiveness: 탐색의 깊이를 정하는 파라미터
+값이 클수록 더 넓고 오래 탐색해 더 낮은 에너지의 Pose를 찾을 가능성이 커지지만, 계산 시간도 늘어납니다. 보통 **8~32**를 권장합니다.
+:::
+
+## Pose 생성과 점수화 (2/2) – Pose의 의미와 평가
+
+![](images/slides/slide-21.jpg){.lecture-slide fig-alt="Pose를 이루는 Binding Mode, Orientation, Conformation과 Multiple Pose 예시"}
+
+**Pose**는 리간드가 단백질 결합 부위에 놓일 수 있는 하나의 가능한 배치입니다.
+
+| 요소 | 의미 |
+|---|---|
+| Binding Mode | 리간드가 단백질과 어떤 상호작용을 하는지 (결합 방식) |
+| Orientation | 결합 부위에서 리간드가 어떤 방향(회전, 위치)을 취하는지. 같은 리간드라도 방향이 다르면 전혀 다른 상호작용을 합니다. |
+| Conformation | 리간드 내부 결합의 회전 등으로 정해지는 3D 입체 구조. 결합 친화도에 큰 영향을 줍니다. |
+| Multiple Pose | 한 리간드에 대해 여러 Pose가 만들어지고, Pose마다 점수가 다릅니다. |
+
+**Vina Score**는 각 Pose의 결합 에너지(kcal/mol)를 계산한 값이며, **낮을수록 결합이 유리합니다.**
+여러 Pose 가운데 점수가 가장 낮은 Pose가 가장 유리한 결합으로 예측되고, 이것이 다음 단계(결합 친화도 예측)의 입력이 됩니다.
+
+## 결합 친화도 예측 (1/3) – 분자 구조 인코딩
+
+머신러닝 모델은 분자를 그대로 읽지 못하므로, 분자를 **숫자 벡터로 바꾸는 과정(인코딩)** 이 필요합니다.
+분자는 본질적으로 원자와 결합으로 이루어진 그래프이고, 이를 어떻게 벡터로 바꾸느냐에 따라 세 가지 방식이 있습니다.
+
+![](images/slides/slide-22.jpg){.lecture-slide fig-alt="분자 구조 인코딩 세 가지: Rule-based, Language-based, Graph-based"}
+
+| 방식 | 아이디어 | 예시 모델 | 특징 |
+|---|---|---|---|
+| Rule-based (Fingerprint) | 화학 규칙으로 부분구조를 찾아 고정 길이 이진 벡터로 표현 | Morgan Fingerprint (ECFP) | 빠르고 해석이 쉽지만 표현력이 제한적 |
+| Language-based (SMILES + Transformer) | SMILES 문자열을 문장처럼 보고 언어 모델로 임베딩 | ChemBERTa, MolT5 | 중간 수준의 표현력, 대규모 사전학습의 장점 |
+| Graph-based (GNN) | 원자=노드, 결합=엣지인 그래프를 직접 학습 | GCN, GAT, GraphSAGE, GIN | 표현력이 가장 높지만 계산 비용이 큼 |
+
+> **Representation choice often matters more than model choice.**
+> 어떤 모델을 쓰느냐보다 분자를 어떻게 표현하느냐가 성능을 더 크게 좌우하는 경우가 많습니다.
+
+::: {.panel-tabset}
+## Rule-based
+
+![](images/slides/slide-23.jpg){.lecture-slide fig-alt="Morgan Fingerprint(ECFP) 생성 과정과 장단점"}
+
+미리 정의한 화학 규칙(부분구조, 원자 환경)으로 특징을 뽑고, 각 특징이 있는지(또는 몇 번 나오는지)를 고정 길이 벡터로 표현합니다.
+
+**Morgan Fingerprint(ECFP)를 만드는 과정**
+
+1. 각 원자를 중심으로 반지름 r까지의 이웃 원자와 결합을 하나의 "환경"으로 정의합니다.
+2. 각 환경을 원자·결합 종류와 이웃 구조를 반영한 고유한 정수(해시)로 바꿉니다. 같은 환경은 같은 해시를 가집니다.
+3. 해시 값을 벡터의 인덱스로 써서 존재 여부(0/1)나 빈도를 기록합니다.
+
+| 장점 | 단점 |
+|---|---|
+| 계산이 빨라 대규모 데이터에 적합 | 3D 구조, 입체화학 정보를 직접 담기 어려움 |
+| 특징(부분구조)이 분명해 해석이 쉬움 | 사람이 정한 규칙에 의존해 새로운 패턴을 스스로 배우지 못함 |
+| 모든 분자를 같은 길이로 표현 | 서로 다른 부분구조가 같은 인덱스에 겹칠 수 있음 (해시 충돌, 벡터를 길게 해 완화) |
+
+그 밖에 RDKit Fingerprint, MACCS keys, Atom Pair, Topological Torsion Fingerprint 등이 있습니다.
+실습 1의 흐름은 **SMILES → RDKit → Fingerprint → Random Forest**입니다.
+
+## Language-based
+
+![](images/slides/slide-24.jpg){.lecture-slide fig-alt="ChemBERTa 방식의 SMILES 토큰화와 Transformer 임베딩 과정"}
+
+분자를 SMILES 문자열로 바꿔 "문장"처럼 다루고, Transformer 기반 사전학습 모델로 문맥 정보를 담은 임베딩을 만듭니다.
+
+1. **SMILES 변환**: 원자, 결합, 고리 정보가 문자열로 인코딩됩니다. (SELFIES, InChI도 있지만 SMILES가 가장 널리 쓰입니다.)
+2. **토큰화**: 문자열을 토큰 단위로 나누고(WordPiece, BPE) 특수 토큰을 붙입니다. `[CLS]`는 분자 전체를 요약하는 토큰, `[SEP]`는 끝, `[PAD]`는 길이 맞춤용입니다.
+3. **Transformer 입력**: Self-Attention으로 토큰 간 문맥을 학습하고, `[CLS]` 토큰의 마지막 hidden state를 분자 임베딩으로 씁니다.
+4. **사전학습**: 대규모 비지도 학습(Masked Language Modeling)으로 분자 언어 모델을 만든 뒤, 다른 과제에 전이 학습합니다.
+
+| 장점 | 단점 |
+|---|---|
+| 문맥 정보를 반영 | 구조 정보를 간접적으로만 표현 |
+| 사전학습 모델 활용 가능 | 긴 SMILES에서 정보 손실 |
+| 적은 데이터로도 다운스트림 과제에 적용 | 토큰 설계에 민감 |
+
+대표 모델: ChemBERTa, SMILES-BERT, MolBERT
+
+## Graph-based
+
+![](images/slides/slide-25.jpg){.lecture-slide fig-alt="분자 그래프 변환, Message Passing, Readout으로 그래프 임베딩을 만드는 과정"}
+
+분자를 그래프로 직접 모델링해 구조 정보를 학습합니다.
+
+1. **분자 → 그래프**: 노드는 원자(원자 종류, 형식 전하, 혼성화 등), 엣지는 결합(결합 종류 등)입니다.
+2. **Message Passing**: 각 노드가 이웃 노드의 정보를 받아 자기 표현을 갱신합니다. 레이어를 쌓을수록 더 먼 이웃까지 반영됩니다.
+3. **Readout**: 노드 표현들을 합, 평균, Attention 등으로 모아 분자 전체를 나타내는 고정 길이 벡터를 만듭니다.
+
+| 대표 모델 | 특징 |
+|---|---|
+| GCN | 이웃 정보를 평균 |
+| GAT | Attention으로 이웃마다 가중치 |
+| GraphSAGE | 이웃을 샘플링 |
+| GIN | 표현력이 강함 |
+
+| 장점 | 단점 |
+|---|---|
+| 구조 정보를 직접 써서 표현력이 높음 | 계산 비용이 큼 (특히 큰 그래프) |
+| End-to-end로 학습 | 데이터가 충분해야 함 |
+| 하위 구조 패턴을 자동으로 학습 | 과적합 위험이 상대적으로 높음 |
+:::
+
+## 결합 친화도 예측 (2/3) – Complex Fingerprint
+
+![](images/slides/slide-26.jpg){.lecture-slide fig-alt="Molecular Fingerprint와 Complex Fingerprint 비교, ContactCircularFingerprint"}
+
+Molecular Fingerprint가 **분자 자체**의 구조를 표현한다면, Complex Fingerprint는 **단백질-리간드 복합체에서 생기는 상호작용**을 숫자 벡터로 표현합니다. 목적은 머신러닝 모델의 입력으로 쓰기 위해서입니다.
+
+|  | Molecular Fingerprint (리간드 기반) | Complex Fingerprint (복합체 기반) |
+|---|---|---|
+| 사용 정보 | 리간드 구조만 | 단백질-리간드 상호작용 |
+| 표현하는 특징 | 화학 구조 | 결합 환경 (상호작용 패턴) |
+| 예시 | ECFP (Morgan Fingerprint) | ContactCircularFingerprint |
+| 활용 | 리간드 유사도 탐색, 분자 분류 | 결합 친화도 예측, 활성 예측 |
+
+DeepChem의 **ContactCircularFingerprint**는 리간드 주변 일정 거리 안의 단백질 잔기를 찾고, 그 상호작용 환경을 비트 벡터로 바꿉니다.
+
+## 결합 친화도 예측 (3/3) – Complex Fingerprint 기반 예측
+
+![](images/slides/slide-27.jpg){.lecture-slide fig-alt="머신러닝 구성 요소와 Random Forest 회귀, 실습 데이터 흐름"}
+
+결합 친화도 예측은 연속값을 맞히는 **회귀 문제**입니다.
+
+| 구성 요소 | 역할 | 이 실습에서 |
+|---|---|---|
+| 입력 변수 (Feature) | 모델이 학습하는 정보 | ContactCircularFingerprint (상호작용을 나타낸 비트 벡터) |
+| 정답 (Target) | 모델이 예측하려는 값 | 실험으로 잰 결합 친화도 (pK~d~) |
+| 학습 알고리즘 (Model) | Feature와 Target의 관계를 학습 | Random Forest Regressor |
+
+**Random Forest를 쓰는 이유**: 여러 결정 트리를 합친 앙상블 모델로, 구현이 간단하고, 작은 데이터에서도 안정적이고, 과적합에 강하고, 특징 중요도를 볼 수 있습니다. PDBbind 규모의 데이터에서 널리 쓰입니다.
+
+::: {.callout-warning appearance="simple"}
+## 복합체 정보를 넣었는데 성능이 더 낮다?
+실습에서는 복합체 정보를 쓴 모델의 R²가 리간드 정보만 쓴 모델보다 오히려 낮게 나올 수 있습니다.
+
+- **데이터가 적습니다.** 약 100개 복합체로만 학습합니다.
+- **표현이 단순합니다.** 상호작용 지문이 3D 결합 기하를 충분히 담지 못해 노이즈가 늘어납니다.
+- **문제 자체가 어렵습니다.** 결합 친화도 예측은 본질적으로 어려워 단순한 모델로는 한계가 있습니다.
+
+이 한계가 다음 장의 딥러닝(ACNN)으로 이어집니다.
+:::
+
+**다음 장:** [03. 딥러닝 기반 ACNN](03-acnn.qmd)

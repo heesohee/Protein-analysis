@@ -1,0 +1,10 @@
+# Quarto 결과물
+_site/
+.quarto/
+_freeze/
+**/*.quarto_ipynb
+
+# 기타
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/

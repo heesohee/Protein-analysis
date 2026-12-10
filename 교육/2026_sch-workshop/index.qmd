@@ -1,0 +1,52 @@
+---
+title: "AI 기반 단백질 구조 예측과 신약 후보물질 탐색"
+subtitle: "단백질-리간드 상호작용 모델링 (DeepChem × AlphaFold)"
+description: "구조 기반 신약개발(SBDD)의 기초부터 도킹, 결합 친화도 예측, 딥러닝(ACNN), AlphaFold 예측 구조를 이용한 도킹까지"
+date: 2026-06-25
+author: "박소희 ((주)인실리코젠)"
+---
+
+2026년 인코워크숍(순천향대학교)에서 진행한 강의 자료입니다.
+**DeepChem**과 **AlphaFold**로 단백질 구조에서 출발해 리간드가 어디에, 어떻게, 얼마나 강하게 붙는지 예측하는 과정을 처음부터 끝까지 따라갑니다.
+
+::: {.callout-note appearance="simple"}
+## 이 강의의 목표
+단백질-리간드 상호작용 모델링부터 결합 친화도 예측까지 이어지는 **통합 파이프라인**을 이해하고, Google Colab에서 직접 실행해 봅니다.
+
+서열 → MSA → AlphaFold 구조 예측 → 포켓 탐색 → 도킹 → 결합 친화도 예측
+:::
+
+## 강의 구성
+
+![강의 목차](images/slides/slide-02.jpg){.lecture-slide fig-alt="강의 목차: 01 SBDD 기초, 02 단백질-리간드 도킹, 03 딥러닝 기반 ACNN, 04 AlphaFold 기반 구조 예측"}
+
+| 순서 | 강의 노트 | 배우는 것 | 실습 노트북 |
+|---|---|---|---|
+| 01 | [SBDD 기초](01-sbdd.qmd) | 신약개발 파이프라인, 단백질-리간드 결합, 결합 친화도와 자유에너지, 도킹의 3단계, 단백질 구조의 출처 | — |
+| 02 | [단백질-리간드 도킹](02-docking.qmd) | PDBbind, 구조 정제, 포켓 탐색, Pose 생성과 점수화, 분자 인코딩, 결합 친화도 예측 | [실습 1](notebooks/01_protein_ligand_modeling.ipynb) |
+| 03 | [딥러닝 기반 ACNN](03-acnn.qmd) | 수동 지문의 한계, CNN과 GNN, ACNN의 3대 구성 요소, AtomicConvModel | [실습 2](notebooks/02_atomic_convolutions.ipynb) |
+| 04 | [AlphaFold 기반 구조 예측](04-alphafold.qmd) | CASP, AlphaFold와 그 생태계, MSA, ColabFold 파이프라인, 예측 구조 기반 도킹 | [실습 3](notebooks/03_deepchem_alphafold.ipynb) |
+
+## 실습 노트북
+
+모든 실습은 **Google Colab**에서 진행합니다. 설치할 것이 없고, 노트북 맨 위의 환경 설정 칸을 먼저 실행하면 됩니다.
+사이트에 보이는 노트북은 실습 당시 실행한 결과가 저장된 상태입니다.
+
+| 노트북 | 내용 | Colab |
+|---|---|---|
+| [실습 1. 단백질-리간드 상호작용 모델링](notebooks/01_protein_ligand_modeling.ipynb) | PDB 구조 보정·3D 시각화 → ConvexHullPocketFinder로 포켓 탐색 → Vina로 도킹 Pose 생성·평가 → PDBbind로 Random Forest 결합 친화도 모델 학습 | [열기](https://colab.research.google.com/github/heesohee/Protein-analysis/blob/main/%EA%B5%90%EC%9C%A1/2026_sch-workshop/notebooks/01_protein_ligand_modeling.ipynb) |
+| [실습 2. 원자 합성곱(ACNN)](notebooks/02_atomic_convolutions.ipynb) | AtomicConvFeaturizer로 복합체를 3D 원자 수준에서 특징화하고 AtomicConvModel을 학습·평가 | [열기](https://colab.research.google.com/github/heesohee/Protein-analysis/blob/main/%EA%B5%90%EC%9C%A1/2026_sch-workshop/notebooks/02_atomic_convolutions.ipynb) |
+| [실습 3. 서열에서 도킹까지](notebooks/03_deepchem_alphafold.ipynb) | ColabFold로 서열에서 구조를 예측하고(pLDDT·PAE 확인), 예측 구조에서 포켓을 찾아 리간드를 도킹 (GPU 런타임 필요) | [열기](https://colab.research.google.com/github/heesohee/Protein-analysis/blob/main/%EA%B5%90%EC%9C%A1/2026_sch-workshop/notebooks/03_deepchem_alphafold.ipynb) |
+| 과제. 서열에서 도킹까지 + 미니 가상 스크리닝 | 실습 3의 흐름을 직접 완성하고, 후보 리간드 여러 개를 도킹해 순위를 매긴 뒤 보고서 작성 | [열기](https://colab.research.google.com/github/heesohee/Protein-analysis/blob/main/%EA%B5%90%EC%9C%A1/2026_sch-workshop/notebooks/03_assignment_template.ipynb) |
+
+## 강의 자료
+
+- <i class="bi bi-file-earmark-pdf"></i> 강의 슬라이드 (PDF, 45쪽): [sch-workshop-lecture_v1.2.pdf](slides/sch-workshop-lecture_v1.2.pdf)
+- <i class="bi bi-github"></i> 원본 폴더: [heesohee/Protein-analysis › 교육/2026_sch-workshop](https://github.com/heesohee/Protein-analysis/tree/main/%EA%B5%90%EC%9C%A1/2026_sch-workshop)
+
+실습 2와 3은 [DeepChem 튜토리얼](https://github.com/deepchem/deepchem/tree/master/examples/tutorials)(*Modeling Protein-Ligand Interactions With Atomic Convolutions*, *DeepChem × AlphaFold*)을 한국어로 옮기고 워크숍에 맞게 고친 것입니다.
+
+::: {.callout-warning appearance="simple"}
+## 저작권
+강의 슬라이드와 강의 노트의 저작권은 (주)인실리코젠에 있습니다. 별도 허락 없이 복제·변경·배포할 수 없습니다.
+:::

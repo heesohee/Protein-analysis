@@ -1,0 +1,10 @@
+/* 슬라이드 그림: 얇은 테두리로 페이지 배경과 구분 */
+img.lecture-slide {
+  border: 1px solid rgba(127, 127, 127, 0.25);
+  border-radius: 6px;
+}
+
+/* 표 안의 긴 글이 좁은 화면에서도 읽히도록 */
+.table td {
+  vertical-align: top;
+}

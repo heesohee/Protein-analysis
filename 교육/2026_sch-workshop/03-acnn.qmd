@@ -1,0 +1,92 @@
+---
+title: "03. 딥러닝 기반 ACNN"
+description: "사람이 설계한 지문의 한계를 넘어, 원자의 3D 좌표에서 특징을 스스로 배우는 Atomic Convolutional Neural Network"
+lightbox: true
+---
+
+앞 장의 Fingerprint는 사람이 정한 규칙으로 분자를 벡터로 바꿨습니다.
+이번 장에서는 원자들의 **실제 3차원 거리**를 그대로 입력으로 받아 특징을 스스로 학습하는 딥러닝 모델, **ACNN(Atomic Convolutional Neural Network)** 을 다룹니다.
+
+::: {.callout-tip appearance="simple" icon=false}
+## 실습 2. 원자 합성곱(ACNN)
+PDBbind 데이터를 AtomicConvFeaturizer로 특징화하고 AtomicConvModel을 학습·평가합니다.
+
+[<i class="bi bi-rocket-takeoff"></i> Colab에서 실습하기](https://colab.research.google.com/github/heesohee/Protein-analysis/blob/main/%EA%B5%90%EC%9C%A1/2026_sch-workshop/notebooks/02_atomic_convolutions.ipynb){.btn .btn-primary .btn-sm role="button"}
+:::
+
+## ACNN의 등장 배경
+
+![](images/slides/slide-29.jpg){.lecture-slide fig-alt="기존 수동 지문 방식과 3D 구조를 직접 학습하는 ACNN 비교"}
+
+기존 지문은 분자를 1차원 비트열로 바꾸기 때문에 **원자 사이의 공간적 맥락과 기하 구조가 학습되지 않습니다.**
+그런데 단백질-리간드 결합에서는 원자가 단순히 연결되어 있는지(그래프)보다 **실제 3차원에서 얼마나 가까운지**가 중요합니다.
+
+| | 기존 방식: 수동 지문 | ACNN: 3D 구조 직접 학습 |
+|---|---|---|
+| 특징을 만드는 주체 | 사람이 미리 정한 규칙 | 원자의 3D 좌표에서 모델이 스스로 추출 |
+| 표현 범위 | 고정된 패턴만 표현, 새로운 상호작용은 놓치기 쉬움 | 복잡한 화학 환경을 계층적으로 학습 |
+| 3D 공간 정보 | 충분히 반영하지 못함 | 그대로 사용 |
+| 학습 방식 | 특징 설계와 예측을 따로 수행 | 특징화와 예측을 한 번에 최적화 (end-to-end) |
+
+## CNN과 GNN
+
+![](images/slides/slide-31.jpg){.lecture-slide fig-alt="3차원 CNN과 GNN으로 단백질 구조를 분석하는 예"}
+
+ACNN을 이해하려면 두 가지 딥러닝 구조를 알아야 합니다.
+
+- **CNN (Convolutional Neural Network)**: 합성곱과 풀링으로 **주변 픽셀의 공간 패턴**을 학습합니다. 단백질을 3D 격자에 놓고 처리해 구조를 이루는 잔기를 예측하는 데 쓰입니다. (예: ProDCoNN, TrDesign)
+- **GNN (Graph Neural Network)**: 잔기를 노드, 잔기 사이의 관계를 엣지로 표현해 **주변 관계**를 학습합니다. 직선이나 평면 같은 개념이 맞지 않는 비유클리드 데이터에 적합합니다. (예: ProteinMPNN)
+
+ACNN은 두 아이디어를 합쳐, **원자 주변의 공간 패턴을 원자 단위로 합성곱**합니다.
+
+## ACNN 알고리즘
+
+![](images/slides/slide-32.jpg){.lecture-slide fig-alt="중심 원자 주변 원자의 거리와 거리 행렬 예시"}
+
+중심 원자(C)에서 반지름 r 안에 있는 원자들(O1, O2, O3, N1, N2)까지의 거리를 재고, 모든 원자 쌍의 거리를 **거리 행렬**로 정리합니다.
+ACNN은 이 거리 정보에서 출발해 원자 타입별로 필터를 적용하고, 거리에 따라 정보를 모읍니다.
+
+## ACNN의 3대 핵심 구성 요소
+
+![](images/slides/slide-33.jpg){.lecture-slide fig-alt="ACNN의 3대 구성 요소: 거리 행렬, 원자 타입 합성곱, 방사 풀링"}
+
+| 구성 요소 | 하는 일 |
+|---|---|
+| 1. 거리 행렬 (Distance Matrix) | 원자 쌍 사이의 유클리드 거리를 계산해 행렬로 바꿉니다. 각 원자의 지역 환경을 나타냅니다. |
+| 2. 원자 타입 합성곱 (Atom Type Convolution) | 탄소(C), 질소(N), 산소(O) 등 원자 타입마다 따로 학습되는 필터를 적용합니다. |
+| 3. 방사 풀링 (Radial Pooling) | 중심 원자를 기준으로 주변 원자 환경을 거리에 따라 압축·요약합니다. 이 결과로 최종 결합 친화도를 회귀합니다. |
+
+## AtomicConvModel (1/2) – 개요
+
+![](images/slides/slide-34.jpg){.lecture-slide fig-alt="AtomicConvModel의 특징: TensorFlow 기반, 회귀 모델, DeepChem 모델"}
+
+**AtomicConvModel**은 DeepChem이 제공하는 ACNN 구현으로, 원자 수준의 3D 구조를 직접 학습해 결합 친화도(연속값)를 예측하는 회귀 모델입니다.
+
+| 특징 | 내용 |
+|---|---|
+| TensorFlow 기반 | TensorFlow(Keras)로 구현. GPU 가속, 자동 미분, 다양한 콜백과 학습 옵션 |
+| 회귀 모델 | 출력은 실수 하나(결합 친화도). 손실 함수 MSE, 평가 지표 Pearson R² |
+| DeepChem 모델 | 데이터셋, 특징화, 학습, 평가를 같은 API로 처리해 다른 모델과 쉽게 비교 |
+
+## AtomicConvModel (2/2) – 파라미터
+
+![](images/slides/slide-35.jpg){.lecture-slide fig-alt="AtomicConvFeaturizer의 주요 파라미터와 거리 기반 특징화 개념"}
+
+**AtomicConvFeaturizer**는 복합체를 3D 원자 수준에서 표현하는 특징화 도구입니다.
+복합체를 두 조각(fragment)과 복합체 전체로 나누고, 모든 원자 사이의 거리를 계산해 이웃 관계, 거리 행렬, 원자 타입 정보를 만듭니다.
+
+| 파라미터 | 실습 값 | 의미 |
+|---|---|---|
+| `frag1_num_atoms` | 100 | 리간드(Fragment 1)에서 쓸 최대 원자 수. 리간드 크기에 맞춰 정합니다. |
+| `frag2_num_atoms` | 1000 | 단백질 포켓(Fragment 2)에서 쓸 최대 원자 수. 클수록 더 넓은 포켓을 담습니다. |
+| `complex_num_atoms` | 1100 | 복합체 전체(리간드 + 포켓)에서 쓸 최대 원자 수. 입력 차원을 고정(패딩·자르기)하는 데 씁니다. |
+| `max_num_neighbors` | 12 | 한 원자가 가질 수 있는 최대 이웃 수 |
+| `neighbor_cutoff` | 4 Å | 이웃으로 볼 원자 쌍의 최대 거리. 클수록 더 많은 상호작용을 담지만 계산이 늘어납니다. |
+
+이 값들은 모델의 입력 크기와 계산 효율에 직접 영향을 주는 **중요한 하이퍼파라미터**입니다.
+
+::: {.callout-note appearance="simple"}
+슬라이드 그림에는 Fragment 1과 2가 반대로 적혀 있습니다. 위 표는 실습 코드(DeepChem) 기준이며, Fragment 1이 리간드, Fragment 2가 단백질 포켓입니다.
+:::
+
+**다음 장:** [04. AlphaFold 기반 구조 예측](04-alphafold.qmd)
